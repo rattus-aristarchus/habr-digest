@@ -17,7 +17,23 @@
 
 Workflow `.github/workflows/habr-digest.yml` запускается каждый понедельник в 08:17 по Москве (`17 5 * * 1` UTC). Для ручного запуска откройте **Actions → Habr weekly digest → Run workflow**.
 
-После сборки workflow коммитит и отправляет изменения в `digests/` от имени `github-actions[bot]`. Если документ не изменился, коммит не создаётся. Параллельные запуски исключены через `concurrency`.
+Готовые дайджесты хранятся в отдельной ветке `digests` (orphan-ветка без общей истории с `main`), поэтому в `main` попадает только код. Папка `digests/` добавлена в `.gitignore`. Workflow коммитит и отправляет изменения в ветку `digests` от имени `github-actions[bot]` через `git worktree`; если документ не изменился, коммит не создаётся. Параллельные запуски исключены через `concurrency`.
+
+Посмотреть сохранённые дайджесты можно на вкладке **Code → Branch: digests** на GitHub или командой `git show origin/digests:habr-weekly-YYYY-MM-DD.md` после `git fetch origin digests`.
+
+## Веб-версия на GitHub Pages
+
+Скрипт `build_site.py` превращает файлы из `digests/` в статический сайт: на главной странице открывается последний выпуск, а в `archive.html` доступны все прошлые выпуски. Готовые файлы складываются в папку `site/` (добавлена в `.gitignore`).
+
+Для публикации один раз откройте в репозитории **Settings → Pages** и выберите **Source: GitHub Actions**. После этого job `publish` в `.github/workflows/habr-digest.yml` будет автоматически собирать и публиковать сайт после каждого запуска дайджеста, а также при прямой отправке изменений в `build_site.py`, `requirements.txt` или в ветку `digests`. Для сборки сайта workflow скачивает код из текущей ветки и архив Markdown-файлов из ветки `digests`.
+
+Собрать сайт локально можно командой:
+
+```bash
+python build_site.py
+```
+
+Посмотреть результат — через любой статический сервер, например `python -m http.server --directory site`.
 
 ## Локальный запуск
 

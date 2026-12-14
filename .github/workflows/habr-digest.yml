@@ -4,9 +4,20 @@ on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - digests
+    paths:
+      - "build_site.py"
+      - "requirements.txt"
+      - "habr-weekly-*.md"
+      - "digests/**"
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: habr-digest
@@ -14,6 +25,7 @@ concurrency:
 
 jobs:
   digest:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -39,12 +51,62 @@ jobs:
 
       - name: Commit and push digest
         run: |
-          git add -- digests/
-          if git diff --cached --quiet -- digests/; then
+          worktree="$(mktemp -d)"
+          if git ls-remote --exit-code --heads origin digests >/dev/null 2>&1; then
+            git fetch --depth=1 origin digests
+            git worktree add --detach "$worktree" FETCH_HEAD
+          else
+            git worktree add --detach "$worktree" HEAD
+            git -C "$worktree" checkout --orphan digests
+            git -C "$worktree" rm -rf . >/dev/null 2>&1 || true
+          fi
+          cp -r digests/. "$worktree/"
+          cd "$worktree"
+          git add -- habr-weekly-*.md
+          if git diff --cached --quiet; then
             echo "Digest is unchanged; nothing to commit."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Update Habr weekly digest"
-          git push
+          git push origin HEAD:digests
+
+  publish:
+    needs: digest
+    if: always() && (github.event_name == 'push' || needs.digest.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check out digest archive
+        uses: actions/checkout@v4
+        with:
+          ref: digests
+          path: digests
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build site
+        run: python build_site.py
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
