@@ -47,9 +47,9 @@ def env_flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def load_hubs(path: Path) -> list[Hub]:
+def parse_hubs(text: str, source: str) -> list[Hub]:
     hubs = []
-    for line_number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    for line_number, raw_line in enumerate(text.splitlines(), start=1):
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
@@ -57,13 +57,20 @@ def load_hubs(path: Path) -> list[Hub]:
         slug = slug.strip()
         name = name.strip()
         if not separator or not slug or not name:
-            raise ValueError(f"{path}:{line_number}: ожидается формат 'slug | Название хаба'")
+            raise ValueError(f"{source}:{line_number}: ожидается формат 'slug | Название хаба'")
         if not re.fullmatch(r"[A-Za-z0-9_-]+", slug):
-            raise ValueError(f"{path}:{line_number}: некорректный slug хаба: {slug!r}")
+            raise ValueError(f"{source}:{line_number}: некорректный slug хаба: {slug!r}")
         hubs.append(Hub(slug=slug, name=name))
     if not hubs:
-        raise ValueError(f"В файле {path} не указано ни одного хаба")
+        raise ValueError(f"В {source} не указано ни одного хаба")
     return hubs
+
+
+def load_hubs() -> list[Hub]:
+    env_value = os.environ.get("HABR_HUBS", "")
+    if env_value.strip():
+        return parse_hubs(env_value, "HABR_HUBS")
+    return parse_hubs(HUBS_FILE.read_text(encoding="utf-8"), str(HUBS_FILE))
 
 
 def create_http_session() -> requests.Session:
@@ -248,7 +255,7 @@ def main() -> None:
     client = OpenAI(**client_options)
 
     digest = build_digest(
-        client, model, load_hubs(HUBS_FILE), disable_thinking=env_flag("LLM_DISABLE_THINKING")
+        client, model, load_hubs(), disable_thinking=env_flag("LLM_DISABLE_THINKING")
     )
     date = datetime.now(MOSCOW_TZ).date().isoformat()
     DIGEST_DIR.mkdir(parents=True, exist_ok=True)

@@ -47,6 +47,7 @@ jobs:
           LLM_MODEL: ${{ vars.LLM_MODEL }}
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           LLM_DISABLE_THINKING: ${{ vars.LLM_DISABLE_THINKING }}
+          HABR_HUBS: ${{ vars.HABR_HUBS }}
         run: python habr_digest.py
 
       - name: Commit and push digest
